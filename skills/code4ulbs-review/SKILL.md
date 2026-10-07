@@ -100,7 +100,7 @@ For each section below, inspect the repository (local clone or GitHub) and mark 
 
 | # | Requirement | How to Verify | Status |
 |---|-------------|---------------|--------|
-| 5.1 | **Staging environment exists** | Check `ENVIRONMENT.md` or infra config for staging URL | `⬜` |
+| 5.1 | **Staging environment exists** | Check [ENVIRONMENT.md](https://github.com/code4ulbs/.github/blob/main/ENVIRONMENT.md) or infra config for staging URL | `⬜` |
 | 5.2 | **Production environment exists** | Check for production URL/configuration | `⬜` |
 | 5.3 | **CI/CD deploy jobs configured** | Workflow has `deploy-staging` and `deploy-production` jobs | `⬜` |
 | 5.4 | **Uses ULBS organization runners** | Workflow `runs-on` uses `[self-hosted, build-01]` or similar, not `ubuntu-latest` | `⬜` |
