@@ -1,10 +1,10 @@
 ---
 name: ulbs-brand
 description: Apply ULBS official brand guidelines — colors, typography, logos, and visual identity rules. Use when creating materials for "Lucian Blaga" University of Sibiu.
-version: 1.0.0
-author: ULBS Marketing & DCM
-license: Proprietary — ULBS Brand
+license: MIT
 metadata:
+  version: 1.0.0
+  author: Cantemir Mihu <cantemir.mihu@ulbsibiu.ro>
   hermes:
     tags: [ulbs, university, branding, visual-identity, romanian, sibiu]
     related_skills: []
