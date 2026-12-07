@@ -17,12 +17,13 @@ This document serves as the central guide for all developers working on ULBS pro
 5. [Deployment & Environments](#-deployment--environments)
 6. [Database Management](#-database-management)
 7. [Security & Authentication](#-security--authentication)
-8. [Development Environment Setup](#-development-environment-setup)
-9. [Design Guidelines](#-design-guidelines)
-10. [Organization Structure](#-organization-structure)
-11. [Issue-Driven Development](#-issue-driven-development)
-12. [Getting Started Checklist](#-getting-started-checklist)
-13. [Discord - Official Communication](#-discord---official-communication)
+8. [Sending Email](#-sending-email)
+9. [Development Environment Setup](#-development-environment-setup)
+10. [Design Guidelines](#-design-guidelines)
+11. [Organization Structure](#-organization-structure)
+12. [Issue-Driven Development](#-issue-driven-development)
+13. [Getting Started Checklist](#-getting-started-checklist)
+14. [Discord - Official Communication](#-discord---official-communication)
 
 ---
 
@@ -492,6 +493,126 @@ Dependabot **MUST** be activated for all repositories to ensure dependencies are
 2. Navigate to **Settings** > **Secrets and variables** > **Actions**.
 3. Click **New repository secret**.
 4. In your GitHub Actions workflow, access the secret using `${{ secrets.YOUR_SECRET_NAME }}`.
+
+---
+
+## 📧 Sending Email
+
+Send email through the **Gmail API** with OAuth2. Do not use SMTP or account passwords.
+
+### 1. Get the credentials
+
+Ask your team lead for the project's `mailer_auth.json`:
+
+```json
+{
+  "client_id": "xxxx.apps.googleusercontent.com",
+  "client_secret": "xxxx",
+  "refresh_token": "xxxx"
+}
+```
+
+All three fields are top-level. The `client_secret_*.json` downloaded from Google (fields nested under `web` or `installed`) does not work as is.
+
+⚠️ Add `mailer_auth.json` to `.gitignore` and `.dockerignore` **before** saving the file. Never commit it or paste it in a chat.
+
+<details>
+<summary>Create your own credentials (about 15 minutes)</summary>
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), enable the **Gmail API**.
+2. Create an **OAuth client ID** of type *Web application*, with the redirect URI `https://developers.google.com/oauthplayground`.
+3. Open [OAuth Playground](https://developers.google.com/oauthplayground), click the gear icon, check **Use your own OAuth credentials**, and enter the client ID and secret.
+4. Authorize the scope `https://www.googleapis.com/auth/gmail.send`, signed in with the account that will send the email.
+5. Click **Exchange authorization code for tokens** and copy the `refresh_token`.
+
+If the OAuth consent screen is *External* and in *Testing* status, the refresh token expires after 7 days.
+
+</details>
+
+### 2. Set the environment variables
+
+| Variable | Value |
+| :--- | :--- |
+| `MAILER_AUTH` | `mailer_auth.json`, base64 encoded |
+| `MAILER_FROM` | Sender, e.g. `My App <address@ulbsibiu.ro>`; use the account that authorized the token |
+
+```bash
+base64 < mailer_auth.json | tr -d '\n'
+```
+
+Put the output in your local `.env`. For deployments, store it as a GitHub Repository Secret named `MAILER_AUTH`.
+
+### 3. Send
+
+<details>
+<summary>Node.js example (Node 18+, <code>npm install nodemailer</code>)</summary>
+
+`nodemailer` only builds the message here; the Gmail API sends it.
+
+```js
+// mailer.js
+const nodemailer = require("nodemailer");
+
+async function post(url, options) {
+  const res = await fetch(url, { method: "POST", signal: AbortSignal.timeout(15000), ...options });
+  if (!res.ok) throw new Error(`Google ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+async function sendMail({ to, cc, subject, text, html, attachments }) {
+  if (!process.env.MAILER_AUTH) {
+    console.warn("Mailer not configured, email skipped:", subject);
+    return { skipped: true };
+  }
+  const auth = JSON.parse(Buffer.from(process.env.MAILER_AUTH, "base64").toString("utf8"));
+
+  const { access_token } = await post("https://oauth2.googleapis.com/token", {
+    body: new URLSearchParams({
+      client_id: auth.client_id,
+      client_secret: auth.client_secret,
+      refresh_token: auth.refresh_token,
+      grant_type: "refresh_token",
+    }),
+  });
+
+  const builder = nodemailer.createTransport({ streamTransport: true, buffer: true });
+  const { message } = await builder.sendMail({
+    from: process.env.MAILER_FROM, to, cc, subject, text, html, attachments,
+  });
+
+  await post("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: message.toString("base64url") }),
+  });
+  return { ok: true };
+}
+
+module.exports = { sendMail };
+```
+
+```js
+await sendMail({ to: "you@ulbsibiu.ro", subject: "Test", text: "It works." });
+```
+
+A fuller version (token caching, retry on 401, error handling) is in [platacuora `backend/utils/mailer.js`](https://github.com/code4ulbs/platacuora/blob/main/backend/utils/mailer.js).
+
+</details>
+
+**Other stacks:** use Google's Gmail API client library for your language with the same three credentials.
+
+### Rules
+
+- ✅ A failed email must not fail the main operation: catch and log the error.
+- ✅ Mock the mailer in tests.
+- ⚠️ With credentials set, local runs send **real** email. Use your own address as the recipient.
+
+### Troubleshooting
+
+| What you see | What to do |
+| :--- | :--- |
+| `{ skipped: true }` | `MAILER_AUTH` is not set |
+| `invalid_grant` | Generate a new `refresh_token` |
+| `403` insufficient permission | Authorize again with the `gmail.send` scope |
 
 ---
 
